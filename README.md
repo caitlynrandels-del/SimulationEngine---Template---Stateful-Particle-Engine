@@ -50,6 +50,9 @@ physics all mixed into one function. Pulling it apart means:
 
 ## Who this benefits
 
+- **Anyone reusing the pattern elsewhere** — a config-driven "charge up and
+  release" cycle with particle bursts is a generic enough building block to
+  reuse in other scenes beyond fire (energy cores, portals, alerts, etc.).
 - **Anyone maintaining or extending the wildfire visual** — the logic is now
   legible and independently testable instead of buried in a compiled bundle.
 - **The wider Oroboro/OASIS project** — this idle/pulling/exploding cycle is
@@ -58,13 +61,10 @@ physics all mixed into one function. Pulling it apart means:
   builds, crosses a threshold, and releases. Having it as a clean,
   standalone class makes it easier to eventually wire the wildfire visual to
   the *actual* salience engine's state, rather than just mimicking its shape.
-- **Anyone reusing the pattern elsewhere** — a config-driven "charge up and
-  release" cycle with particle bursts is a generic enough building block to
-  reuse in other scenes beyond fire (energy cores, portals, alerts, etc.).
 
 
-Because this template is designed as a lightweight, framework-agnostic foundation, developers and creative coders can take it and use it for several distinct applications:
--  Build Generative Art and Visualizers: Hook the particle arrays and the core scale data into Three.js, a Canvas 2D context, or a WebGL shader to create interactive browser art, ambient screensavers, or live music visualizers.
--  Prototyping Game Mechanics: Use the state-driven lifecycle (idle --> pulling -->exploding) and physics engine (gravity, drag, ground bounce) as a base for custom particle effects, spell casting mechanics, or environmental triggers in lightweight browser games.
--  Architectural Blueprint for State Machines: Study or adapt the class structure to understand how to cleanly decouple a time-based state machine from its rendering layer, keeping logic modular and fully configurable.
--  Educational Exploration: Fork the repository to learn or teach how forces like air resistance, elasticity, and layered sine-wave math (Math.sin()) are combined to make procedural animations feel organic rather than rigid.
+
+  ## Build Generative Art and Visualizers: Hook the particle arrays and the core scale data into Three.js, a Canvas 2D context, or a WebGL shader to create interactive browser art, ambient screensavers, or live music visualizers.
+  ## Prototyping Game Mechanics: Use the state-driven lifecycle (idle --> pulling -->exploding) and physics engine (gravity, drag, ground bounce) as a base for custom particle effects, spell casting mechanics, or environmental triggers in lightweight browser games.
+  ## Architectural Blueprint for State Machines: Study or adapt the class structure to understand how to cleanly decouple a time-based state machine from its rendering layer, keeping logic modular and fully configurable.
+  ## Educational Exploration: Fork the repository to learn or teach how forces like air resistance, elasticity, and layered sine-wave math (Math.sin()) are combined to make procedural animations feel organic rather than rigid.
