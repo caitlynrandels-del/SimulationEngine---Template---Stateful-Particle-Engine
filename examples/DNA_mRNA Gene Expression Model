@@ -7,19 +7,19 @@ STATES = ("OFF", "READY", "TRANSCRIBING", "TRANSLATING", "ACTIVE")
 class GeneParticle:
     def __init__(self, id):
         self.id = id
-        self.x = random.uniform(0,100)
-        self.y = random.uniform(0,100)
-        self.velocity = [random.uniform(-1,1), random.uniform(-1,1)]
+        self.x = random.uniform(0, 100)
+        self.y = random.uniform(0, 100)
+        self.velocity = [random.uniform(-1, 1), random.uniform(-1, 1)]
 
         self.state = "OFF"
         self.timer = 0
         self.memory = []
 
-        self.radius = 15 # regulatory distance
-        self.gene_type = random.choice(["ACTIVATOR", "REPRESSOR", "ACTIVATOR", "ACTIVATOR"]) # bias to activation
+        self.radius = 15  # regulatory distance
+        self.gene_type = random.choice(["ACTIVATOR", "REPRESSOR", "ACTIVATOR", "ACTIVATOR"])  # bias to activation
 
         # molecular state
-        self.transcription_factor = 0.0 # concentration 0-1, not bool
+        self.transcription_factor = 0.0  # concentration 0-1, not bool
         self.polymerase_bound = False
         self.mrna = 0.0
         self.protein = 0.0
@@ -37,9 +37,9 @@ class GeneParticle:
         self.memory.append({
             "time": time.time(),
             "state": self.state,
-            "x": round(self.x,1),
+            "x": round(self.x, 1),
             "nearby": len(nearby),
-            "protein": round(self.protein,2)
+            "protein": round(self.protein, 2)
         })
 
         # Count active signals in radius
@@ -48,9 +48,9 @@ class GeneParticle:
         for r, dist in nearby:
             if r.state == "ACTIVE":
                 if r.gene_type == "ACTIVATOR":
-                    activators += 1 * (1 - dist/self.radius) # closer = stronger
+                    activators += 1 * (1 - dist / self.radius)  # closer = stronger
                 else:
-                    repressors += 1 * (1 - dist/self.radius)
+                    repressors += 1 * (1 - dist / self.radius)
 
         # --- FSM TRANSITIONS ---
 
@@ -67,8 +67,8 @@ class GeneParticle:
                 # repressed, fall back
                 self.transcription_factor = 0
                 self.transition("OFF")
-            elif self.timer > random.randint(2,4):
-                if random.random() > 0.3: # 70% chance to bind
+            elif self.timer > random.randint(2, 4):
+                if random.random() > 0.3:  # 70% chance to bind
                     self.polymerase_bound = True
                     self.transition("TRANSCRIBING")
 
@@ -89,7 +89,7 @@ class GeneParticle:
         # ACTIVE -> OFF : feedback + protein turns on neighbors
         elif self.state == "ACTIVE":
             # I now act as transcription factor for neighbors
-            self.protein -= 0.05 # protein degrades
+            self.protein -= 0.05  # protein degrades
             self.mrna = max(0, self.mrna - 0.02)
 
             if self.protein <= 0:
@@ -133,7 +133,7 @@ class GeneExpressionWorld:
     def step(self):
         # snapshot regulators for this tick
         for gene in self.genes:
-            regulators = [g for g in self.genes if g!= gene]
+            regulators = [g for g in self.genes if g != gene]
             nearby = gene.observe(regulators)
             gene.evaluate(nearby)
 
@@ -145,4 +145,15 @@ world = GeneExpressionWorld(12)
 
 # Initial condition: 2 pioneer transcription factors enter nucleus
 world.genes[0].transcription_factor = 1.0
-world.genes[0].x, world.genes
+world.genes[0].x = 50.0
+world.genes[0].y = 50.0
+
+world.genes[1].transcription_factor = 0.8
+world.genes[1].x = 52.0
+world.genes[1].y = 48.0
+
+# Run the simulation for 50 ticks
+print("--- STARTING GENE EXPRESSION SIMULATION ---")
+for tick in range(50):
+    print(f"\n--- TICK {tick + 1} ---")
+    world.step()
