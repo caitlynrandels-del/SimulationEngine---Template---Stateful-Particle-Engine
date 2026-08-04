@@ -1,0 +1,10 @@
+Architecture Validation
+
+The code implementation cleanly maps macroscopic agent-based state machines down to micro-level genetic expression.
+Key Biological Correlations in the Code:
+
+    Spatial Coordinates (x, y) & Radius (10): Abstract the crowded nuclear architecture, defining the local spatial neighborhood where transcription factors and enhancers find target promoters via molecular diffusion.
+
+    Biochemical Timers (self.timer): Simulate the kinetic delay required for transcription elongation and mRNA translation processes.
+
+    Epigenetic Memory (self.memory): Captures temporal trace logs of past signal interactions, mimicking how cellular histone modifications and chromatin states record transcriptional history.
