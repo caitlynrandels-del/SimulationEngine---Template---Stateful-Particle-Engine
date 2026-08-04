@@ -1,0 +1,270 @@
+"""
+STATEFUL PARTICLE ENGINE
+DNA / mRNA Gene Expression Model
+
+Generic architecture:
+- Particle = gene regulatory system
+- State = transcriptional condition
+- Memory = molecular history / epigenetic state
+- Rules = biochemical transitions
+- Radius = regulatory interaction distance
+"""
+
+import math
+import random
+import time
+
+
+# --------------------------------
+# FINITE STATES: GENE EXPRESSION
+# --------------------------------
+
+STATES = {
+    "OFF",
+    "READY",
+    "TRANSCRIBING",
+    "TRANSLATING",
+    "ACTIVE"
+}
+
+
+# --------------------------------
+# GENE PARTICLE
+# --------------------------------
+
+class GeneParticle:
+
+    def __init__(self, id):
+
+        self.id = id
+
+        # spatial position
+        # nucleus / chromatin space abstraction
+        self.x = random.uniform(0,100)
+        self.y = random.uniform(0,100)
+
+        # molecular movement
+        self.velocity = [
+            random.uniform(-1,1),
+            random.uniform(-1,1)
+        ]
+
+        # FSM state
+        self.state = "OFF"
+
+        # biological timers
+        self.timer = 0
+
+        # molecular memory
+        self.memory = []
+
+        # regulatory interaction radius
+        self.radius = 10
+
+
+        # molecular inputs
+
+        self.transcription_factor = False
+        self.polymerase_bound = False
+        self.mrna_present = False
+        self.protein_feedback = False
+
+
+
+    # --------------------------------
+    # OBSERVE ENVIRONMENT
+    # --------------------------------
+
+    def observe(self, regulators):
+
+        signals = []
+
+        for r in regulators:
+
+            distance = math.sqrt(
+                (self.x-r.x)**2 +
+                (self.y-r.y)**2
+            )
+
+            if distance <= self.radius:
+                signals.append(r.state)
+
+        return signals
+
+
+
+    # --------------------------------
+    # DECISION ENGINE
+    # --------------------------------
+
+    def evaluate(self, signals):
+
+        self.memory.append({
+
+            "time": time.time(),
+
+            "state": self.state,
+
+            "signals": signals
+
+        })
+
+
+        # ----------------------------
+        # FSM TRANSITIONS
+        # ----------------------------
+
+
+        # OFF
+        # transcription factor binds
+
+        if self.state == "OFF":
+
+            if self.transcription_factor:
+
+                self.transition("READY")
+
+
+
+        # READY
+        # RNA polymerase recruited
+
+        elif self.state == "READY":
+
+            if self.polymerase_bound:
+
+                self.transition("TRANSCRIBING")
+
+
+
+        # TRANSCRIBING
+        # mRNA generated
+
+        elif self.state == "TRANSCRIBING":
+
+            if self.timer > 5:
+
+                self.mrna_present = True
+
+                self.transition("TRANSLATING")
+
+
+
+        # TRANSLATING
+        # protein created
+
+        elif self.state == "TRANSLATING":
+
+            if self.timer > 5:
+
+                self.protein_feedback = True
+
+                self.transition("ACTIVE")
+
+
+
+        # ACTIVE
+        # feedback loop
+
+        elif self.state == "ACTIVE":
+
+            if not self.protein_feedback:
+
+                self.transition("OFF")
+
+
+
+    # --------------------------------
+    # STATE TRANSITION
+    # --------------------------------
+
+    def transition(self,new_state):
+
+        print(
+            f"Gene {self.id}: "
+            f"{self.state} -> {new_state}"
+        )
+
+        self.state = new_state
+
+        self.timer = 0
+
+
+
+    # --------------------------------
+    # MOLECULAR PHYSICS
+    # --------------------------------
+
+    def update(self):
+
+        self.x += self.velocity[0]
+        self.y += self.velocity[1]
+
+        self.timer += 1
+
+
+
+# --------------------------------
+# MOLECULAR WORLD
+# --------------------------------
+
+class GeneExpressionWorld:
+
+
+    def __init__(self,count):
+
+        self.genes = [
+
+            GeneParticle(i)
+
+            for i in range(count)
+
+        ]
+
+
+
+    def step(self):
+
+        for gene in self.genes:
+
+
+            regulators = [
+
+                g for g in self.genes
+
+                if g != gene
+
+            ]
+
+
+            signals = gene.observe(regulators)
+
+
+            gene.evaluate(signals)
+
+
+            gene.update()
+
+
+
+# --------------------------------
+# RUN MODEL
+# --------------------------------
+
+
+world = GeneExpressionWorld(10)
+
+
+# Initial biological condition:
+# transcription factor enters nucleus
+
+gene = world.genes[0]
+
+gene.transcription_factor = True
+
+
+for tick in range(50):
+
+    print("\nMOLECULAR STEP", tick)
+
+    world.step()
