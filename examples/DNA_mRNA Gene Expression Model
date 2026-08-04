@@ -1,4 +1,472 @@
+"""
+GENE EXPRESSION PARTICLE ENGINE v2.0
+
+Finite State Machine + Spatial Agents + Molecular Diffusion
+
+Concept:
+Gene particles exist inside a simulated nucleus.
+
+Input:
+    transcription factor field
+
+Process:
+    OFF
+      ↓
+    READY
+      ↓
+    TRANSCRIBING
+      ↓
+    TRANSLATING
+      ↓
+    ACTIVE
+      ↓
+    OFF
+
+Output:
+    Protein creates regulatory signals that diffuse through space.
+
+Architecture:
+Gene
+ ↓
+Protein production
+ ↓
+SignalField diffusion
+ ↓
+Neighbor gene perception
+ ↓
+State transition
+"""
+
 import math
+import random
+import time
+
+
+# ---------------------------------
+# STATES
+# ---------------------------------
+
+STATES = (
+    "OFF",
+    "READY",
+    "TRANSCRIBING",
+    "TRANSLATING",
+    "ACTIVE"
+)
+
+
+# ---------------------------------
+# MOLECULAR FIELD
+# ---------------------------------
+
+class SignalField:
+
+    def __init__(self, resolution=100):
+        self.resolution = resolution
+
+        self.activator = [
+            [0.0 for _ in range(resolution)]
+            for _ in range(resolution)
+        ]
+
+        self.repressor = [
+            [0.0 for _ in range(resolution)]
+            for _ in range(resolution)
+        ]
+
+
+    def emit(self, x, y, amount, signal_type):
+        ix = int(max(0,min(self.resolution-1,x)))
+        iy = int(max(0,min(self.resolution-1,y)))
+
+        if signal_type == "ACTIVATOR":
+            self.activator[ix][iy] += amount
+
+        else:
+            self.repressor[ix][iy] += amount
+
+
+
+    def diffuse(self):
+
+        new_a = [
+            row[:] for row in self.activator
+        ]
+
+        new_r = [
+            row[:] for row in self.repressor
+        ]
+
+
+        for x in range(1,self.resolution-1):
+            for y in range(1,self.resolution-1):
+
+                neighbors = [
+                    self.activator[x-1][y],
+                    self.activator[x+1][y],
+                    self.activator[x][y-1],
+                    self.activator[x][y+1]
+                ]
+
+                new_a[x][y] = (
+                    sum(neighbors)/4
+                ) * 0.95
+
+
+                neighbors = [
+                    self.repressor[x-1][y],
+                    self.repressor[x+1][y],
+                    self.repressor[x][y-1],
+                    self.repressor[x][y+1]
+                ]
+
+                new_r[x][y] = (
+                    sum(neighbors)/4
+                ) * 0.95
+
+
+        self.activator = new_a
+        self.repressor = new_r
+
+
+
+    def sample(self,x,y):
+
+        ix = int(max(0,min(self.resolution-1,x)))
+        iy = int(max(0,min(self.resolution-1,y)))
+
+        return (
+            self.activator[ix][iy],
+            self.repressor[ix][iy]
+        )
+
+
+
+# ---------------------------------
+# GENE PARTICLE
+# ---------------------------------
+
+class GeneParticle:
+
+
+    def __init__(self,id):
+
+        self.id=id
+
+        self.x=random.uniform(0,100)
+        self.y=random.uniform(0,100)
+
+        self.velocity=[
+            random.uniform(-1,1),
+            random.uniform(-1,1)
+        ]
+
+
+        self.state="OFF"
+        self.timer=0
+
+        self.memory=[]
+
+
+        self.radius=10
+
+
+        self.gene_type=random.choice(
+            [
+                "ACTIVATOR",
+                "ACTIVATOR",
+                "ACTIVATOR",
+                "REPRESSOR"
+            ]
+        )
+
+
+        # molecular quantities
+
+        self.transcription_factor=0.0
+        self.mrna=0.0
+        self.protein=0.0
+
+        self.polymerase=False
+
+
+
+    # -----------------------------
+
+    def sense(self,field):
+
+        activator,repressor = field.sample(
+            self.x,
+            self.y
+        )
+
+        return activator,repressor
+
+
+
+    # -----------------------------
+
+    def evaluate(self,field):
+
+        activator,repressor=self.sense(field)
+
+
+        self.memory.append({
+
+            "time":round(time.time(),2),
+            "state":self.state,
+            "TF":round(self.transcription_factor,2),
+            "protein":round(self.protein,2),
+            "signal":round(activator,2)
+
+        })
+
+
+
+        # =========================
+        # FSM
+        # =========================
+
+
+        if self.state=="OFF":
+
+            if (
+                self.transcription_factor > .5
+                or activator > .5
+            ):
+                self.transition("READY")
+
+
+
+        elif self.state=="READY":
+
+            if repressor > .5:
+
+                self.transition("OFF")
+
+            elif self.timer > random.randint(2,4):
+
+                self.polymerase=True
+                self.transition(
+                    "TRANSCRIBING"
+                )
+
+
+
+        elif self.state=="TRANSCRIBING":
+
+            if self.timer > 5:
+
+                self.mrna=1.0
+                self.polymerase=False
+
+                self.transition(
+                    "TRANSLATING"
+                )
+
+
+
+        elif self.state=="TRANSLATING":
+
+            if self.timer > 5:
+
+                self.protein=1.0
+
+                self.transition(
+                    "ACTIVE"
+                )
+
+
+
+        elif self.state=="ACTIVE":
+
+            self.protein -= .05
+
+            if self.protein > 0:
+
+                field.emit(
+                    self.x,
+                    self.y,
+                    self.protein*.4,
+                    self.gene_type
+                )
+
+
+            if self.protein<=0:
+
+                self.protein=0
+
+                self.transition(
+                    "OFF"
+                )
+
+
+
+        # concentration decay
+
+        self.transcription_factor *= .98
+
+
+        # signals influence TF
+
+        self.transcription_factor += (
+            activator*.05
+        )
+
+        self.transcription_factor -= (
+            repressor*.05
+        )
+
+
+        self.transcription_factor=max(
+            0,
+            min(1,self.transcription_factor)
+        )
+
+
+
+    # -----------------------------
+
+    def transition(self,new):
+
+        print(
+            f"""
+GENE {self.id:02}
+{self.state:15}
+→ {new:15}
+TYPE:{self.gene_type}
+TF:{self.transcription_factor:.2f}
+POS:{self.x:.1f},{self.y:.1f}
+"""
+        )
+
+        self.state=new
+        self.timer=0
+
+
+
+    # -----------------------------
+
+    def update(self):
+
+        self.x+=self.velocity[0]
+        self.y+=self.velocity[1]
+
+
+        if not 0<=self.x<=100:
+            self.velocity[0]*=-1
+
+
+        if not 0<=self.y<=100:
+            self.velocity[1]*=-1
+
+
+        self.timer+=1
+
+
+        self.mrna*=.99
+
+
+
+
+# ---------------------------------
+# WORLD
+# ---------------------------------
+
+class GeneExpressionWorld:
+
+
+    def __init__(self,count):
+
+        self.field=SignalField()
+
+        self.genes=[
+            GeneParticle(i)
+            for i in range(count)
+        ]
+
+
+
+    def step(self):
+
+        # genes read environment
+
+        for gene in self.genes:
+
+            gene.evaluate(
+                self.field
+            )
+
+
+        # molecular diffusion
+
+        self.field.diffuse()
+
+
+
+        # movement
+
+        for gene in self.genes:
+            gene.update()
+
+
+
+
+# ---------------------------------
+# RUN
+# ---------------------------------
+
+world=GeneExpressionWorld(12)
+
+
+# pioneer genes
+
+world.genes[0].transcription_factor=1
+world.genes[0].x=50
+world.genes[0].y=50
+
+
+world.genes[1].transcription_factor=1
+world.genes[1].x=55
+world.genes[1].y=50
+
+
+
+print(
+"""
+===============================
+ GENE NETWORK SIMULATION START
+===============================
+"""
+)
+
+
+
+for tick in range(150):
+
+    print(
+        "\nTICK",
+        tick
+    )
+
+    world.step()
+
+    time.sleep(.05)
+
+
+
+print("\nMEMORY SAMPLE")
+
+for gene in world.genes[:3]:
+
+    print(
+        "\nGENE",
+        gene.id
+    )
+
+    for item in gene.memory[-5:]:
+
+        print(item)import math
 import random
 import time
 
