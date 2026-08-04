@@ -62,9 +62,9 @@ physics all mixed into one function. Pulling it apart means:
   release" cycle with particle bursts is a generic enough building block to
   reuse in other scenes beyond fire (energy cores, portals, alerts, etc.).
 
-## Known gaps
 
-- `particleCount` (40) is still hardcoded inside `triggerExplosion()` rather
-  than pulled from `this.config` — next candidate for making configurable.
-- Not yet wired to the actual `OroboroSalienceEngine` — currently mirrors its
-  shape, not its live values.
+Because this template is designed as a lightweight, framework-agnostic foundation, developers and creative coders can take it and use it for several distinct applications:
+-  Build Generative Art and Visualizers: Hook the particle arrays and the core scale data into Three.js, a Canvas 2D context, or a WebGL shader to create interactive browser art, ambient screensavers, or live music visualizers.
+-  Prototyping Game Mechanics: Use the state-driven lifecycle (idle --> pulling -->exploding) and physics engine (gravity, drag, ground bounce) as a base for custom particle effects, spell casting mechanics, or environmental triggers in lightweight browser games.
+-  Architectural Blueprint for State Machines: Study or adapt the class structure to understand how to cleanly decouple a time-based state machine from its rendering layer, keeping logic modular and fully configurable.
+-  Educational Exploration: Fork the repository to learn or teach how forces like air resistance, elasticity, and layered sine-wave math (Math.sin()) are combined to make procedural animations feel organic rather than rigid.
