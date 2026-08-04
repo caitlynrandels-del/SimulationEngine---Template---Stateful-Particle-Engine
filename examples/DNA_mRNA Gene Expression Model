@@ -1,270 +1,148 @@
-"""
-STATEFUL PARTICLE ENGINE
-DNA / mRNA Gene Expression Model
-
-Generic architecture:
-- Particle = gene regulatory system
-- State = transcriptional condition
-- Memory = molecular history / epigenetic state
-- Rules = biochemical transitions
-- Radius = regulatory interaction distance
-"""
-
 import math
 import random
 import time
 
-
-# --------------------------------
-# FINITE STATES: GENE EXPRESSION
-# --------------------------------
-
-STATES = {
-    "OFF",
-    "READY",
-    "TRANSCRIBING",
-    "TRANSLATING",
-    "ACTIVE"
-}
-
-
-# --------------------------------
-# GENE PARTICLE
-# --------------------------------
+STATES = ("OFF", "READY", "TRANSCRIBING", "TRANSLATING", "ACTIVE")
 
 class GeneParticle:
-
     def __init__(self, id):
-
         self.id = id
-
-        # spatial position
-        # nucleus / chromatin space abstraction
         self.x = random.uniform(0,100)
         self.y = random.uniform(0,100)
+        self.velocity = [random.uniform(-1,1), random.uniform(-1,1)]
 
-        # molecular movement
-        self.velocity = [
-            random.uniform(-1,1),
-            random.uniform(-1,1)
-        ]
-
-        # FSM state
         self.state = "OFF"
-
-        # biological timers
         self.timer = 0
-
-        # molecular memory
         self.memory = []
 
-        # regulatory interaction radius
-        self.radius = 10
+        self.radius = 15 # regulatory distance
+        self.gene_type = random.choice(["ACTIVATOR", "REPRESSOR", "ACTIVATOR", "ACTIVATOR"]) # bias to activation
 
-
-        # molecular inputs
-
-        self.transcription_factor = False
+        # molecular state
+        self.transcription_factor = 0.0 # concentration 0-1, not bool
         self.polymerase_bound = False
-        self.mrna_present = False
-        self.protein_feedback = False
-
-
-
-    # --------------------------------
-    # OBSERVE ENVIRONMENT
-    # --------------------------------
+        self.mrna = 0.0
+        self.protein = 0.0
 
     def observe(self, regulators):
-
-        signals = []
-
+        nearby = []
         for r in regulators:
+            dist = math.hypot(self.x - r.x, self.y - r.y)
+            if dist <= self.radius:
+                nearby.append((r, dist))
+        return nearby
 
-            distance = math.sqrt(
-                (self.x-r.x)**2 +
-                (self.y-r.y)**2
-            )
-
-            if distance <= self.radius:
-                signals.append(r.state)
-
-        return signals
-
-
-
-    # --------------------------------
-    # DECISION ENGINE
-    # --------------------------------
-
-    def evaluate(self, signals):
-
+    def evaluate(self, nearby):
+        # log memory
         self.memory.append({
-
             "time": time.time(),
-
             "state": self.state,
-
-            "signals": signals
-
+            "x": round(self.x,1),
+            "nearby": len(nearby),
+            "protein": round(self.protein,2)
         })
 
+        # Count active signals in radius
+        activators = 0
+        repressors = 0
+        for r, dist in nearby:
+            if r.state == "ACTIVE":
+                if r.gene_type == "ACTIVATOR":
+                    activators += 1 * (1 - dist/self.radius) # closer = stronger
+                else:
+                    repressors += 1 * (1 - dist/self.radius)
 
-        # ----------------------------
-        # FSM TRANSITIONS
-        # ----------------------------
+        # --- FSM TRANSITIONS ---
 
-
-        # OFF
-        # transcription factor binds
-
+        # OFF -> READY : needs TF from neighbors or initial trigger
         if self.state == "OFF":
-
-            if self.transcription_factor:
-
+            if self.transcription_factor > 0.5 or activators >= 1:
                 self.transition("READY")
+            # spontaneous decay of TF
+            self.transcription_factor = max(0, self.transcription_factor - 0.02)
 
-
-
-        # READY
-        # RNA polymerase recruited
-
+        # READY -> TRANSCRIBING : polymerase recruitment, blocked by repressors
         elif self.state == "READY":
+            if repressors >= 1:
+                # repressed, fall back
+                self.transcription_factor = 0
+                self.transition("OFF")
+            elif self.timer > random.randint(2,4):
+                if random.random() > 0.3: # 70% chance to bind
+                    self.polymerase_bound = True
+                    self.transition("TRANSCRIBING")
 
-            if self.polymerase_bound:
-
-                self.transition("TRANSCRIBING")
-
-
-
-        # TRANSCRIBING
-        # mRNA generated
-
+        # TRANSCRIBING -> TRANSLATING : make mRNA
         elif self.state == "TRANSCRIBING":
-
             if self.timer > 5:
-
-                self.mrna_present = True
-
+                self.mrna = 1.0
+                self.polymerase_bound = False
                 self.transition("TRANSLATING")
 
-
-
-        # TRANSLATING
-        # protein created
-
+        # TRANSLATING -> ACTIVE : make protein
         elif self.state == "TRANSLATING":
-
             if self.timer > 5:
-
-                self.protein_feedback = True
-
+                self.protein = 1.0
+                self.mrna = max(0, self.mrna - 0.3)
                 self.transition("ACTIVE")
 
-
-
-        # ACTIVE
-        # feedback loop
-
+        # ACTIVE -> OFF : feedback + protein turns on neighbors
         elif self.state == "ACTIVE":
+            # I now act as transcription factor for neighbors
+            self.protein -= 0.05 # protein degrades
+            self.mrna = max(0, self.mrna - 0.02)
 
-            if not self.protein_feedback:
-
+            if self.protein <= 0:
+                self.protein = 0
+                self.transcription_factor = 0
                 self.transition("OFF")
 
+        # Apply activator field to self for next tick
+        if activators > 0:
+            self.transcription_factor = min(1.0, self.transcription_factor + activators * 0.15)
+        if repressors > 0:
+            self.transcription_factor = max(0, self.transcription_factor - repressors * 0.2)
 
-
-    # --------------------------------
-    # STATE TRANSITION
-    # --------------------------------
-
-    def transition(self,new_state):
-
-        print(
-            f"Gene {self.id}: "
-            f"{self.state} -> {new_state}"
-        )
-
+    def transition(self, new_state):
+        print(f"Gene {self.id:02d} [{self.gene_type[0]}] {self.state:12s} -> {new_state:12s} | TF:{self.transcription_factor:.2f} @ ({self.x:.1f},{self.y:.1f})")
         self.state = new_state
-
         self.timer = 0
 
-
-
-    # --------------------------------
-    # MOLECULAR PHYSICS
-    # --------------------------------
-
     def update(self):
-
+        # move
         self.x += self.velocity[0]
         self.y += self.velocity[1]
 
+        # bounce off nucleus walls
+        if not 0 <= self.x <= 100:
+            self.velocity[0] *= -1
+            self.x = max(0, min(100, self.x))
+        if not 0 <= self.y <= 100:
+            self.velocity[1] *= -1
+            self.y = max(0, min(100, self.y))
+
         self.timer += 1
-
-
-
-# --------------------------------
-# MOLECULAR WORLD
-# --------------------------------
+        # mRNA decay
+        if self.mrna > 0:
+            self.mrna = max(0, self.mrna - 0.01)
 
 class GeneExpressionWorld:
-
-
-    def __init__(self,count):
-
-        self.genes = [
-
-            GeneParticle(i)
-
-            for i in range(count)
-
-        ]
-
-
+    def __init__(self, count):
+        self.genes = [GeneParticle(i) for i in range(count)]
 
     def step(self):
+        # snapshot regulators for this tick
+        for gene in self.genes:
+            regulators = [g for g in self.genes if g!= gene]
+            nearby = gene.observe(regulators)
+            gene.evaluate(nearby)
 
         for gene in self.genes:
-
-
-            regulators = [
-
-                g for g in self.genes
-
-                if g != gene
-
-            ]
-
-
-            signals = gene.observe(regulators)
-
-
-            gene.evaluate(signals)
-
-
             gene.update()
 
+# --- RUN ---
+world = GeneExpressionWorld(12)
 
-
-# --------------------------------
-# RUN MODEL
-# --------------------------------
-
-
-world = GeneExpressionWorld(10)
-
-
-# Initial biological condition:
-# transcription factor enters nucleus
-
-gene = world.genes[0]
-
-gene.transcription_factor = True
-
-
-for tick in range(50):
-
-    print("\nMOLECULAR STEP", tick)
-
-    world.step()
+# Initial condition: 2 pioneer transcription factors enter nucleus
+world.genes[0].transcription_factor = 1.0
+world.genes[0].x, world.genes
