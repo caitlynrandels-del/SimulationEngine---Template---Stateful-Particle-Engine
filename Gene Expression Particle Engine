@@ -1,0 +1,32 @@
+import numpy as np
+
+class SignalField:
+    def __init__(self, res=100):
+        self.res = res
+        self.activator = np.zeros((res, res))
+        self.repressor = np.zeros((res, res))
+        self.diff_a = 0.15
+        self.diff_r = 0.25 # repressor should diffuse faster
+        self.decay_a = 0.02
+        self.decay_r = 0.015
+
+    def emit(self, x, y, amount, signal_type):
+        ix = int(np.clip(x/100 * self.res, 0, self.res-1))
+        iy = int(np.clip(y/100 * self.res, 0, self.res-1))
+        if signal_type == "ACTIVATOR":
+            self.activator[ix, iy] += amount
+        else:
+            self.repressor[ix, iy] += amount
+
+    def diffuse(self):
+        # vectorized diffusion
+        def step(field, diff, decay):
+            # 4-neighbor average via roll
+            avg = (np.roll(field, 1, 0) + np.roll(field, -1, 0) +
+                   np.roll(field, 1, 1) + np.roll(field, -1, 1)) / 4
+            return field * (1 - decay - diff) + avg * diff
+
+        self.activator = step(self.activator, self.diff_a, self.decay_a)
+        self.repressor = step(self.repressor, self.diff_r, self.decay_r)
+        # boundary kill
+        self.activ
