@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Batch Flush Visualizer</title>
+<style>
+  :root {
+    --bg: #0a0d10;
+    --panel: #10151a;
+    --line: #1e2731;
+    --text: #c8d3dc;
+    --dim: #5f7280;
+    --idle: #3fb8c4;
+    --pulling: #e0a13a;
+    --exploding: #e0503f;
+    --prey: #7fd9c4;
+    --predator: #e0503f;
+    --mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    --sans: -apple-system, 'Segoe UI', Inter, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); min-height:100vh; display:flex; flex-direction:column; }
+  header { padding:20px 28px 14px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:10px; }
+  h1 { font-family:var(--mono); font-size:15px; margin:0; letter-spacing:.02em; }
+  h1 span { color:var(--dim); font-weight:400; }
+  .tag { font-family:var(--mono); font-size:12px; padding:4px 10px; border-radius:3px; border:1px solid var(--line); text-transform:uppercase; letter-spacing:.06em; transition:all .2s; }
+  main { flex:1; display:grid; grid-template-columns:1fr 300px; }
+  #stage-wrap { position:relative; border-right:1px solid var(--line); }
+  canvas { display:block; width:100%; height:100%; }
+  .readout { position:absolute; top:16px; left:20px; font-family:var(--mono); font-size:12px; color:var(--dim); line-height:1.7; pointer-events:none; }
+  .readout b { color:var(--text); }
+  aside { padding:20px; display:flex; flex-direction:column; gap:18px; background:var(--panel); overflow-y:auto; }
+  .block { border-bottom:1px solid var(--line); padding-bottom:16px; }
+  .block:last-child { border:none; }
+  .block h2 { font-family:var(--mono); font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); margin:0 0 10px; }
+  label { display:flex; justify-content:space-between; font-family:var(--mono); font-size:11px; color:var(--dim); margin-bottom:4px; }
+  label b { color:var(--text); font-weight:500; }
+  input[type=range] { width:100%; accent-color:var(--pulling); margin-bottom:12px; }
+  button { width:100%; background:transparent; border:1px solid var(--idle); color:var(--idle); font-family:var(--mono); font-size:12px; padding:9px; border-radius:3px; cursor:pointer; margin-bottom:8px; }
+  button:hover { background:var(--idle); color:var(--bg); }
+  .legend { font-family:var(--mono); font-size:11px; color:var(--dim); display:flex; flex-direction:column; gap:6px; }
+  .legend span.dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  .log { font-family:var(--mono); font-size:10.5px; color:var(--dim); line-height:1.6; max-height:150px; overflow-y:auto; }
+  .log div { border-bottom:1px dashed var(--line); padding:3px 0; }
+  .log .ev-flush { color:var(--exploding); }
+  footer { padding:10px 28px; border-top:1px solid var(--line); font-family:var(--mono); font-size:10.5px; color:var(--dim); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>BATCH FLUSH VISUALIZER <span>/ webhook dispatcher</span></h1>
+  <div class="tag" id="statusTag">IDLE</div>
+</header>
+
+<main>
+  <div id="stage-wrap">
+    <canvas id="stage"></canvas>
+    <div class="readout" id="readout"></div>
+  </div>
+  <aside>
+    <div class="block">
+      <h2>Batch Timing (SimulationEngine config)</h2>
+      <label>maxIdleDuration <b id="idleV">2.5s</b></label>
+      <input type="range" id="idleS" min="0.5" max="8" step="0.1" value="2.5">
+      <label>pullingDuration <b id="pullV">1.5s</b></label>
+      <input type="range" id="pullS" min="0.3" max="5" step="0.1" value="1.5">
+      <label>particleCount <b id="countV">40</b></label>
+      <input type="range" id="countS" min="5" max="120" value="40">
+      <button id="applyBtn">Apply config (restart engine)</button>
+    </div>
+    <div class="block">
+      <h2>Dispatch Legend</h2>
+      <div class="legend">
+        <div><span class="dot" style="background:var(--prey)"></span>normal delivery — settles, retained</div>
+        <div><span class="dot" style="background:var(--predator)"></span>retry/timeout — burns out ~2.5× faster</div>
+      </div>
+    </div>
+    <div class="block">
+      <h2>Flush Log</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  unmodified SimulationEngine class · idle (accumulate) → pulling (batch window charging) → exploding (flush dispatch) → idle
+</footer>
+
+<script>
+/**
+ * Core Simulation Engine
+ * Handles the state machine (idle -> pulling -> exploding),
+ * particle physics, and rendering loops with fully configurable timings and particle parameters.
+ * — reproduced verbatim from the source release.
+ */
+class SimulationEngine {
+    constructor(config = {}) {
+        this.config = {
+            maxIdleDuration: config.maxIdleDuration || 60,
+            pullingDuration: config.pullingDuration || 5.0,
+            explodingDuration: config.explodingDuration || 1.5,
+            particleCount: config.particleCount || 40,
+            particleDrag: config.particleDrag || 0.985,
+            gravity: config.gravity || 0.1,
+            groundPlaneY: config.groundPlaneY || 1.0,
+            bounceRetention: config.bounceRetention || 0.4,
+            ...config
+        };
+
+        this.state = 'idle';
+        this.stateTimer = 0;
+        this.particles = [];
+        this.coreScale = 1.0;
+        this.targetCoreScale = 1.0;
+    }
+
+    updateStateMachine(deltaTime) {
+        this.stateTimer += deltaTime;
+
+        switch (this.state) {
+            case 'idle':
+                this.targetCoreScale = 1.0 + Math.sin(this.stateTimer * 2) * 0.05 + Math.sin(this.stateTimer * 5) * 0.02;
+                if (this.stateTimer >= this.config.maxIdleDuration) {
+                    this.transitionTo('pulling');
+                }
+                break;
+
+            case 'pulling':
+                this.targetCoreScale = 1.8;
+                if (this.stateTimer >= this.config.pullingDuration) {
+                    this.triggerExplosion();
+                    this.transitionTo('exploding');
+                }
+                break;
+
+            case 'exploding':
+                this.targetCoreScale = 2.5;
+                if (this.stateTimer >= this.config.explodingDuration) {
+                    this.transitionTo('idle');
+                }
+                break;
+        }
+
+        this.coreScale += (this.targetCoreScale - this.coreScale) * 0.1;
+    }
+
+    transitionTo(newState) {
+        this.state = newState;
+        this.stateTimer = 0;
+        if (newState === 'exploding' && window.onEngineFlush) window.onEngineFlush(this.particles.length);
+    }
+
+    triggerExplosion() {
+        for (let i = 0; i < this.config.particleCount; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 2 + Math.random() * 4;
+
+            this.particles.push({
+                x: 0, y: 0, z: 0,
+                vx: Math.cos(angle) * speed,
+                vy: (Math.random() - 0.5) * speed,
+                vz: Math.sin(angle) * speed,
+                life: 1.0,
+                maxLife: 1.0 + Math.random() * 0.5,
+                type: Math.random() > 0.4 ? 'prey' : 'predator',
+                flickerOffset: Math.random() * 100
+            });
+        }
+    }
+
+    updateParticles(deltaTime) {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            let p = this.particles[i];
+
+            p.vx *= this.config.particleDrag;
+            p.vy -= this.config.gravity * deltaTime;
+            p.vz *= this.config.particleDrag;
+
+            p.x += p.vx;
+            p.y += p.vy;
+            p.z += p.vz;
+
+            const drainMultiplier = p.type === 'predator' ? 2.5 : 1.0;
+            p.life -= 0.01 * drainMultiplier;
+
+            if (p.y < this.config.groundPlaneY) {
+                p.y = this.config.groundPlaneY;
+                p.vy = -p.vy * this.config.bounceRetention;
+            }
+
+            if (p.life <= 0) {
+                this.particles.splice(i, 1);
+            }
+        }
+    }
+
+    tick(deltaTime) {
+        this.updateStateMachine(deltaTime);
+        this.updateParticles(deltaTime);
+    }
+}
+
+// ---------------------------------------------------------------
+// Application layer: renders the engine to canvas and treats each
+// "exploding" transition as a webhook/log batch flush — the exact
+// pattern used by rate limiters, log shippers, and webhook queues
+// (accumulate silently, charge a batch window, flush as a burst).
+// ---------------------------------------------------------------
+
+let engine = new SimulationEngine({
+  maxIdleDuration: 2.5,
+  pullingDuration: 1.5,
+  explodingDuration: 1.2,
+  particleCount: 40,
+  gravity: 4,
+  bounceRetention: 0.4,
+});
+
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  canvas.width = r.width; canvas.height = r.height;
+}
+resize();
+window.addEventListener('resize', resize);
+
+function log(msg, cls) {
+  const el = document.getElementById('log');
+  const div = document.createElement('div');
+  if (cls) div.className = 'ev-' + cls;
+  const t = new Date().toLocaleTimeString('en-US', {hour12:false});
+  div.textContent = `${t}  ${msg}`;
+  el.prepend(div);
+  while (el.children.length > 40) el.removeChild(el.lastChild);
+}
+
+window.onEngineFlush = (n) => log(`flush dispatched — ${n} items batched`, 'flush');
+
+const colors = { idle: '#3fb8c4', pulling: '#e0a13a', exploding: '#e0503f' };
+
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  engine.tick(dt);
+
+  const w = canvas.width, h = canvas.height;
+  const cx = w / 2, cy = h * 0.42;
+  const scale = 24;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = '#1e2731';
+  ctx.beginPath(); ctx.moveTo(0, h - 30); ctx.lineTo(w, h - 30); ctx.stroke();
+
+  const color = colors[engine.state];
+
+  // core, scaled by engine.coreScale exactly as the class drives it
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = color;
+  ctx.globalAlpha = engine.state === 'exploding' ? 0.3 : 0.9;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 22 * engine.coreScale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // particles: engine space (x,y,z, y-up, ground at groundPlaneY) -> screen space
+  for (const p of engine.particles) {
+    const sx = cx + p.x * scale;
+    const sy = cy - p.y * scale + p.z * scale * 0.3; // cheap pseudo-depth
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.type === 'predator' ? colors.exploding : '#7fd9c4';
+    ctx.beginPath();
+    ctx.arc(sx, sy, p.type === 'predator' ? 2.2 : 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  const tag = document.getElementById('statusTag');
+  tag.textContent = engine.state.toUpperCase();
+  tag.style.color = color;
+  tag.style.borderColor = color;
+
+  document.getElementById('readout').innerHTML =
+    `state&nbsp;&nbsp;&nbsp; <b>${engine.state}</b><br>` +
+    `timer&nbsp;&nbsp;&nbsp; <b>${engine.stateTimer.toFixed(2)}s</b><br>` +
+    `queued&nbsp; <b>${engine.particles.length}</b>`;
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---- controls ----
+document.getElementById('idleS').addEventListener('input', e => document.getElementById('idleV').textContent = e.target.value + 's');
+document.getElementById('pullS').addEventListener('input', e => document.getElementById('pullV').textContent = e.target.value + 's');
+document.getElementById('countS').addEventListener('input', e => document.getElementById('countV').textContent = e.target.value);
+
+document.getElementById('applyBtn').addEventListener('click', () => {
+  engine = new SimulationEngine({
+    maxIdleDuration: Number(document.getElementById('idleS').value),
+    pullingDuration: Number(document.getElementById('pullS').value),
+    explodingDuration: 1.2,
+    particleCount: Number(document.getElementById('countS').value),
+    gravity: 4,
+    bounceRetention: 0.4,
+  });
+  log('config applied — engine restarted', null);
+});
+
+log('engine initialized — idle', null);
+</script>
+</body>
+</html>
