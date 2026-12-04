@@ -3,9 +3,10 @@
 
 name: Node.js Package
 
+# Manual only: there is no package.json in this repo, so `npm ci` fails on release.
+# Add a package.json (and npm_token secret) before re-enabling the release trigger. See README.
 on:
-  release:
-    types: [created]
+  workflow_dispatch:
 
 jobs:
   build:

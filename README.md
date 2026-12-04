@@ -68,3 +68,10 @@ physics all mixed into one function. Pulling it apart means:
   ## Prototyping Game Mechanics: Use the state-driven lifecycle (idle --> pulling -->exploding) and physics engine (gravity, drag, ground bounce) as a base for custom particle effects, spell casting mechanics, or environmental triggers in lightweight browser games.
   ## Architectural Blueprint for State Machines: Study or adapt the class structure to understand how to cleanly decouple a time-based state machine from its rendering layer, keeping logic modular and fully configurable.
   ## Educational Exploration: Fork the repository to learn or teach how forces like air resistance, elasticity, and layered sine-wave math (Math.sin()) are combined to make procedural animations feel organic rather than rigid.
+
+## GitHub Actions note
+
+Both workflows in `.github/workflows/` are now **manual-only** (`workflow_dispatch`) so they stop failing automatically:
+
+- `datadog-synthetics.yml` ran on every push/PR to `main` and all recorded runs failed (Aug 2026). It needs `DD_API_KEY` and `DD_APP_KEY` repository secrets and Datadog tests tagged `e2e-tests`; the run logs have expired, so the exact error could not be re-read.
+- `npm-publish.yml` ran on release creation and failed; the repo has no `package.json`, so `npm ci`/`npm test` cannot run. Add one (plus an `npm_token` secret) before restoring the release trigger.

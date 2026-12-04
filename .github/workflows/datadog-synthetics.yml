@@ -13,11 +13,10 @@
 
 name: Run Datadog Synthetic tests
 
+# Manual only: runs previously failed on every push; this needs DD_API_KEY / DD_APP_KEY
+# repository secrets and a Datadog test tagged e2e-tests. See README.
 on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   build:
