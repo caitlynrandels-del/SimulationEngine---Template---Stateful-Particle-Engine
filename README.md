@@ -75,8 +75,3 @@ Both workflows in `.github/workflows/` are now **manual-only** (`workflow_dispat
 
 - `datadog-synthetics.yml` ran on every push/PR to `main` and all recorded runs failed (Aug 2026). It needs `DD_API_KEY` and `DD_APP_KEY` repository secrets and Datadog tests tagged `e2e-tests`; the run logs have expired, so the exact error could not be re-read.
 - `npm-publish.yml` ran on release creation and failed; the repo has no `package.json`, so `npm ci`/`npm test` cannot run. Add one (plus an `npm_token` secret) before restoring the release trigger.
-
-## Copyright / License
-Copyright (c) 2026 Caitlyn Connor Randels. All rights reserved.
-
-Viewing and interacting with the site at https://ccrandels.com/ is permitted. Copying, modifying, redistributing, or reusing the code, design, data, or concepts (including Oroboro, Orb logic, Unified System, and RMF) without written permission is prohibited.
